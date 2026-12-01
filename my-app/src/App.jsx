@@ -86,9 +86,31 @@ function Soundmark() {
   )
 }
 
+function ScreenHeader({ title, description }) {
+  return (
+    <div className="screen-heading">
+      <p className="screen-eyebrow">SOUNDMIX STUDIO</p>
+      <h1>{title}</h1>
+      <p className="screen-description">{description}</p>
+    </div>
+  )
+}
+
 function App() {
   const [authMode, setAuthMode] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [screen, setScreen] = useState('welcome')
+  const [isRecording, setIsRecording] = useState(false)
+  const [recordingError, setRecordingError] = useState('')
+  const [recordingUrl, setRecordingUrl] = useState('')
+  const [selectedFile, setSelectedFile] = useState(null)
+  const [remixLink, setRemixLink] = useState('')
+  const [remixMessage, setRemixMessage] = useState('')
+  const [shareMessage, setShareMessage] = useState('')
+  const mediaRecorderRef = useRef(null)
+  const recordingStreamRef = useRef(null)
+  const recordingChunksRef = useRef([])
+  const recordingUrlRef = useRef('')
 
   function openAuth(mode) {
     setSubmitted(false)
@@ -105,18 +127,118 @@ function App() {
     setSubmitted(true)
   }
 
+  function enterStudio() {
+    setAuthMode('')
+    setSubmitted(false)
+    setScreen('sound')
+  }
+
+  function returnHome() {
+    if (mediaRecorderRef.current?.state === 'recording') {
+      mediaRecorderRef.current.stop()
+      setIsRecording(false)
+    }
+    setScreen('welcome')
+  }
+
+  function clearRecording() {
+    if (recordingUrlRef.current) {
+      URL.revokeObjectURL(recordingUrlRef.current)
+      recordingUrlRef.current = ''
+    }
+    setRecordingUrl('')
+  }
+
+  useEffect(() => () => {
+    mediaRecorderRef.current?.stop()
+    recordingStreamRef.current?.getTracks().forEach((track) => track.stop())
+    if (recordingUrlRef.current) URL.revokeObjectURL(recordingUrlRef.current)
+  }, [])
+
+  async function toggleRecording() {
+    setRecordingError('')
+
+    if (mediaRecorderRef.current?.state === 'recording') {
+      mediaRecorderRef.current.stop()
+      setIsRecording(false)
+      return
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      setRecordingError('Audio recording is not supported by this browser.')
+      return
+    }
+
+    try {
+      clearRecording()
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      recordingStreamRef.current = stream
+      const recorder = new window.MediaRecorder(stream)
+      mediaRecorderRef.current = recorder
+      recordingChunksRef.current = []
+      recorder.addEventListener('dataavailable', (event) => {
+        if (event.data.size > 0) recordingChunksRef.current.push(event.data)
+      })
+      recorder.addEventListener('stop', () => {
+        const recording = new Blob(recordingChunksRef.current, { type: recorder.mimeType })
+        if (recording.size > 0) {
+          const url = URL.createObjectURL(recording)
+          recordingUrlRef.current = url
+          setRecordingUrl(url)
+        }
+        stream.getTracks().forEach((track) => track.stop())
+        recordingStreamRef.current = null
+      }, { once: true })
+      recorder.start()
+      setIsRecording(true)
+    } catch (error) {
+      recordingStreamRef.current?.getTracks().forEach((track) => track.stop())
+      recordingStreamRef.current = null
+      setRecordingError(
+        error instanceof Error
+          ? `Could not access your microphone: ${error.message}`
+          : 'Could not access your microphone.',
+      )
+    }
+  }
+
+  function goToSoundScreen() {
+    if (mediaRecorderRef.current?.state === 'recording') {
+      mediaRecorderRef.current.stop()
+      setIsRecording(false)
+    }
+    setRecordingError('')
+    setRemixMessage('')
+    setShareMessage('')
+    setScreen('sound')
+  }
+
+  function handleRemixSubmit(event) {
+    event.preventDefault()
+    setRemixMessage('Your source is ready. Remix tools are coming soon.')
+  }
+
+  function handleShare(platform) {
+    setShareMessage(`${platform} sharing is not connected yet. Your sound stays on this device.`)
+  }
+
   return (
     <>
       <BackgroundMusicControl />
-      <main className="welcome-page">
+      <main className={`welcome-page${screen !== 'welcome' ? ' studio-page' : ''}`}>
         <div className="ambient ambient-one" aria-hidden="true" />
         <div className="ambient ambient-two" aria-hidden="true" />
 
         <header className="topbar">
-          <a className="brand" href="#home" aria-label="Soundmix home">
+          <button
+            className="brand brand-button"
+            type="button"
+            onClick={returnHome}
+            aria-label="Soundmix home"
+          >
             <span className="brand-icon"><Soundmark /></span>
             <span>soundmix</span>
-          </a>
+          </button>
           <span className="topbar-note">A little more you in every sound.</span>
         </header>
 
@@ -189,13 +311,161 @@ function App() {
                   Continue <span aria-hidden="true">→</span>
                 </button>
                 {submitted && (
-                  <p className="form-message" role="status">
-                    Your details are ready. Account access will be available soon.
-                  </p>
+                  <>
+                    <p className="form-message" role="status">
+                      This is a prototype sign-in. Continue to explore the sound studio.
+                    </p>
+                    <button className="button button-secondary dialog-submit" type="button" onClick={enterStudio}>
+                      Explore the studio <span aria-hidden="true">→</span>
+                    </button>
+                  </>
                 )}
               </form>
             </section>
           </div>
+        )}
+
+        {screen !== 'welcome' && (
+          <section className="studio-card" aria-live="polite">
+            {screen === 'sound' && (
+              <>
+                <ScreenHeader
+                  title="Your sound space"
+                  description="What would you like to make today?"
+                />
+                <div className="sound-options">
+                  <button className="studio-option" type="button" onClick={() => setScreen('create')}>
+                    <span className="option-icon" aria-hidden="true">●</span>
+                    <span className="option-copy">
+                      <strong>Create sound</strong>
+                      <small>Record something of your own</small>
+                    </span>
+                    <span className="option-arrow" aria-hidden="true">→</span>
+                  </button>
+                  <button className="studio-option" type="button" onClick={() => setScreen('remix')}>
+                    <span className="option-icon option-icon-remix" aria-hidden="true">⟳</span>
+                    <span className="option-copy">
+                      <strong>Remix sound</strong>
+                      <small>Bring in audio from your device</small>
+                    </span>
+                    <span className="option-arrow" aria-hidden="true">→</span>
+                  </button>
+                  <button className="studio-option" type="button" onClick={() => setScreen('share')}>
+                    <span className="option-icon option-icon-share" aria-hidden="true">↗</span>
+                    <span className="option-copy">
+                      <strong>Share sound</strong>
+                      <small>Pass a favorite along</small>
+                    </span>
+                    <span className="option-arrow" aria-hidden="true">→</span>
+                  </button>
+                </div>
+                <p className="studio-footnote"><span className="status-dot" /> YOUR NEXT SOUND STARTS HERE</p>
+              </>
+            )}
+
+            {screen === 'create' && (
+              <>
+                <ScreenHeader
+                  title="Create a sound"
+                  description="Make a little noise. You can listen back before you leave."
+                />
+                <div className="recording-panel">
+                  <div className={`recording-orb${isRecording ? ' is-recording' : ''}`} aria-hidden="true">
+                    <Soundmark />
+                  </div>
+                  <p className="recording-prompt">
+                    {isRecording ? 'Recording in progress…' : recordingUrl ? 'Your recording is ready' : 'Press record to play your sound'}
+                  </p>
+                  <button
+                    className={`record-button${isRecording ? ' is-recording' : ''}`}
+                    type="button"
+                    onClick={toggleRecording}
+                    aria-label={isRecording ? 'Stop recording' : 'Start recording'}
+                  >
+                    <span aria-hidden="true" />
+                    {isRecording ? 'Stop recording' : 'Start recording'}
+                  </button>
+                  {recordingUrl && <audio className="recording-player" controls src={recordingUrl}>Your browser cannot play this recording.</audio>}
+                  {recordingError && <p className="inline-error" role="alert">{recordingError}</p>}
+                </div>
+                <button className="text-back" type="button" onClick={goToSoundScreen}>← Back to sounds</button>
+              </>
+            )}
+
+            {screen === 'remix' && (
+              <>
+                <ScreenHeader
+                  title="Remix a sound"
+                  description="Choose an audio file or paste a link to get started."
+                />
+                <form className="remix-form" onSubmit={handleRemixSubmit}>
+                  <label className="upload-area" htmlFor="audio-file">
+                    <span className="upload-icon" aria-hidden="true">↑</span>
+                    <strong>{selectedFile ? selectedFile.name : 'Choose a file from your device'}</strong>
+                    <small>{selectedFile ? 'Audio selected' : 'Browse for an audio file to remix'}</small>
+                    <input
+                      id="audio-file"
+                      type="file"
+                      accept="audio/*"
+                      onChange={(event) => {
+                        setSelectedFile(event.target.files?.[0] ?? null)
+                        setRemixMessage('')
+                      }}
+                    />
+                  </label>
+                  <div className="form-divider"><span>OR</span></div>
+                  <label className="field-label" htmlFor="remix-link">Paste a link to a sound</label>
+                  <input
+                    className="studio-input"
+                    id="remix-link"
+                    type="url"
+                    value={remixLink}
+                    onChange={(event) => {
+                      setRemixLink(event.target.value)
+                      setRemixMessage('')
+                    }}
+                    placeholder="https://example.com/my-sound"
+                  />
+                  <button className="button button-primary remix-submit" type="submit" disabled={!selectedFile && !remixLink.trim()}>
+                    Use this sound <span aria-hidden="true">→</span>
+                  </button>
+                  {remixMessage && <p className="inline-success" role="status">{remixMessage}</p>}
+                </form>
+                <button className="text-back" type="button" onClick={goToSoundScreen}>← Back to sounds</button>
+              </>
+            )}
+
+            {screen === 'share' && (
+              <>
+                <ScreenHeader
+                  title="Share a sound"
+                  description="Choose where you would like to share."
+                />
+                <div className="share-panel">
+                  <p className="share-label">SHARE WITH</p>
+                  <div className="share-options">
+                    {['Google', 'Instagram', 'Facebook', 'TikTok'].map((platform) => (
+                      <button
+                        className="share-option"
+                        type="button"
+                        key={platform}
+                        onClick={() => handleShare(platform)}
+                      >
+                        <span className={`share-platform-icon ${platform.toLowerCase()}`} aria-hidden="true">
+                          {platform === 'Google' ? 'G' : platform === 'Instagram' ? '◎' : platform === 'Facebook' ? 'f' : '♪'}
+                        </span>
+                        {platform}
+                        <span className="option-arrow" aria-hidden="true">→</span>
+                      </button>
+                    ))}
+                  </div>
+                  {shareMessage && <p className="inline-success" role="status">{shareMessage}</p>}
+                  <p className="share-note">Social sharing is a preview in this prototype.</p>
+                </div>
+                <button className="text-back" type="button" onClick={goToSoundScreen}>← Back to sounds</button>
+              </>
+            )}
+          </section>
         )}
       </main>
     </>
