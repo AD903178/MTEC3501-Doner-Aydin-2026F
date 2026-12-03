@@ -103,6 +103,7 @@ function App() {
   const [isRecording, setIsRecording] = useState(false)
   const [recordingError, setRecordingError] = useState('')
   const [recordingUrl, setRecordingUrl] = useState('')
+  const [studioNotice, setStudioNotice] = useState('')
   const [selectedFile, setSelectedFile] = useState(null)
   const [remixLink, setRemixLink] = useState('')
   const [remixMessage, setRemixMessage] = useState('')
@@ -161,6 +162,7 @@ function App() {
     if (mediaRecorderRef.current?.state === 'recording') {
       mediaRecorderRef.current.stop()
       setIsRecording(false)
+      setScreen('recorded')
       return
     }
 
@@ -208,8 +210,28 @@ function App() {
       setIsRecording(false)
     }
     setRecordingError('')
+    setStudioNotice('')
     setRemixMessage('')
     setShareMessage('')
+    setScreen('sound')
+  }
+
+  function recordAnotherSound() {
+    clearRecording()
+    setRecordingError('')
+    setStudioNotice('')
+    setScreen('create')
+  }
+
+  function keepRecording() {
+    setStudioNotice('Your sound is kept on this device for this session.')
+    setScreen('sound')
+  }
+
+  function deleteRecording() {
+    clearRecording()
+    setRecordingError('')
+    setStudioNotice('Your sound was deleted.')
     setScreen('sound')
   }
 
@@ -333,6 +355,7 @@ function App() {
                   title="Your sound space"
                   description="What would you like to make today?"
                 />
+                {studioNotice && <p className="inline-success studio-notice" role="status">{studioNotice}</p>}
                 <div className="sound-options">
                   <button className="studio-option" type="button" onClick={() => setScreen('create')}>
                     <span className="option-icon" aria-hidden="true">●</span>
@@ -389,6 +412,79 @@ function App() {
                   {recordingError && <p className="inline-error" role="alert">{recordingError}</p>}
                 </div>
                 <button className="text-back" type="button" onClick={goToSoundScreen}>← Back to sounds</button>
+              </>
+            )}
+
+            {screen === 'recorded' && (
+              <>
+                <ScreenHeader
+                  title="You sound awesome!"
+                  description="What would you like to do with your sound?"
+                />
+                <div className="recorded-panel">
+                  <div className="recorded-mark" aria-hidden="true"><Soundmark /></div>
+                  {recordingUrl ? (
+                    <audio className="recording-player" controls src={recordingUrl}>
+                      Your browser cannot play this recording.
+                    </audio>
+                  ) : (
+                    <p className="recording-prompt">Finishing your sound…</p>
+                  )}
+                  {recordingError && <p className="inline-error" role="alert">{recordingError}</p>}
+                </div>
+                <div className="recorded-actions">
+                  <button className="button button-primary" type="button" onClick={() => setScreen('keep-confirm')} disabled={!recordingUrl}>
+                    Keep sound <span aria-hidden="true">→</span>
+                  </button>
+                  <button className="button button-secondary" type="button" onClick={() => setScreen('delete-confirm')} disabled={!recordingUrl}>
+                    Delete sound
+                  </button>
+                  <button className="text-back" type="button" onClick={recordAnotherSound}>
+                    Record a new sound
+                  </button>
+                </div>
+              </>
+            )}
+
+            {screen === 'keep-confirm' && (
+              <>
+                <ScreenHeader
+                  title="Keep this sound?"
+                  description="Your recording will stay available on this device for this session."
+                />
+                <div className="confirmation-panel">
+                  <div className="confirmation-icon keep-icon" aria-hidden="true">✓</div>
+                  {recordingUrl && <audio className="recording-player" controls src={recordingUrl}>Your browser cannot play this recording.</audio>}
+                  <div className="confirmation-actions">
+                    <button className="button button-primary" type="button" onClick={keepRecording}>
+                      Yes, keep sound
+                    </button>
+                    <button className="button button-secondary" type="button" onClick={() => setScreen('recorded')}>
+                      Go back
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {screen === 'delete-confirm' && (
+              <>
+                <ScreenHeader
+                  title="Delete this sound?"
+                  description="This recording will be removed from this session."
+                />
+                <div className="confirmation-panel">
+                  <div className="confirmation-icon delete-icon" aria-hidden="true">×</div>
+                  {recordingUrl && <audio className="recording-player" controls src={recordingUrl}>Your browser cannot play this recording.</audio>}
+                  <div className="confirmation-actions">
+                    <button className="button button-danger" type="button" onClick={deleteRecording}>
+                      Yes, delete sound
+                    </button>
+                    <button className="button button-secondary" type="button" onClick={() => setScreen('recorded')}>
+                      Go back
+                    </button>
+                  </div>
+                </div>
               </>
             )}
 

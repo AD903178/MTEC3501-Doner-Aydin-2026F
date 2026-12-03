@@ -815,6 +815,96 @@
   margin-top: 22px;
 }
 
+.recorded-panel,
+.confirmation-panel {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 510px);
+  margin: 34px auto 0;
+  padding: 30px 20px;
+  border: 1px solid rgba(206, 199, 230, 0.12);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.recorded-mark,
+.confirmation-icon {
+  display: grid;
+  width: 68px;
+  height: 68px;
+  place-items: center;
+  border: 1px solid rgba(173, 150, 255, 0.24);
+  border-radius: 20px;
+  color: #b6a3ff;
+  background: rgba(149, 115, 255, 0.1);
+}
+
+.recorded-mark .soundmark {
+  width: 34px;
+  height: 34px;
+}
+
+.recorded-panel .recording-player,
+.confirmation-panel .recording-player {
+  margin-top: 20px;
+}
+
+.recorded-actions,
+.confirmation-actions {
+  display: grid;
+  width: min(100%, 360px);
+  gap: 10px;
+  margin: 22px auto 0;
+}
+
+.recorded-actions .button:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.confirmation-panel {
+  margin-top: 48px;
+  padding: 38px 24px;
+}
+
+.confirmation-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.keep-icon {
+  color: #75ddca;
+  border-color: rgba(117, 221, 202, 0.25);
+  background: rgba(117, 221, 202, 0.08);
+}
+
+.delete-icon {
+  color: #f0b5c2;
+  border-color: rgba(240, 181, 194, 0.25);
+  background: rgba(240, 181, 194, 0.08);
+}
+
+.confirmation-actions {
+  margin-top: 26px;
+}
+
+.button-danger {
+  color: #1b1015;
+  background: #f0a2b3;
+  box-shadow: 0 8px 26px rgba(226, 119, 145, 0.15);
+}
+
+.button-danger:hover {
+  background: #f5b5c2;
+}
+
+.studio-notice {
+  margin: 22px 0 -24px;
+}
+
 .inline-error,
 .inline-success {
   margin: 16px 0 0;
@@ -1025,6 +1115,7 @@
 .studio-option:focus-visible,
 .share-option:focus-visible,
 .record-button:focus-visible,
+.button-danger:focus-visible,
 .text-back:focus-visible,
 .brand-button:focus-visible {
   outline: 2px solid #bdadff;
@@ -1071,6 +1162,12 @@
   }
 
   .recording-panel {
+    margin-top: 28px;
+    padding: 28px 15px;
+  }
+
+  .recorded-panel,
+  .confirmation-panel {
     margin-top: 28px;
     padding: 28px 15px;
   }
