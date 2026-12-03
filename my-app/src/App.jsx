@@ -2,6 +2,34 @@ import { useEffect, useRef, useState } from 'react'
 import { startBackgroundMusic } from './backgroundMusic.js'
 import './App.css'
 
+const MIXER_INSTRUMENTS = [
+  { id: 'piano', name: 'Grand piano', detail: 'Warm keys', icon: '♬', wave: 'triangle', octave: 1, duration: 0.8 },
+  { id: 'synth', name: 'Synth lead', detail: 'Bright and airy', icon: '∿', wave: 'sawtooth', octave: 1, duration: 0.9 },
+  { id: 'bass', name: 'Bass', detail: 'Low and round', icon: '◖', wave: 'triangle', octave: 0.5, duration: 1.1 },
+  { id: 'guitar', name: 'Electric guitar', detail: 'Soft pluck', icon: '⌁', wave: 'square', octave: 1, duration: 0.55 },
+  { id: 'strings', name: 'Strings', detail: 'Smooth and full', icon: '〰', wave: 'sawtooth', octave: 1, duration: 1.2 },
+  { id: 'marimba', name: 'Marimba', detail: 'Bright and playful', icon: '▥', wave: 'sine', octave: 2, duration: 0.45 },
+]
+
+const WHITE_KEYS = [
+  { label: 'C4', frequency: 261.63 },
+  { label: 'D4', frequency: 293.66 },
+  { label: 'E4', frequency: 329.63 },
+  { label: 'F4', frequency: 349.23 },
+  { label: 'G4', frequency: 392 },
+  { label: 'A4', frequency: 440 },
+  { label: 'B4', frequency: 493.88 },
+  { label: 'C5', frequency: 523.25 },
+]
+
+const BLACK_KEYS = [
+  { label: 'C♯4', frequency: 277.18, position: 12.5 },
+  { label: 'D♯4', frequency: 311.13, position: 25 },
+  { label: 'F♯4', frequency: 369.99, position: 37.5 },
+  { label: 'G♯4', frequency: 415.3, position: 50 },
+  { label: 'A♯4', frequency: 466.16, position: 62.5 },
+]
+
 function BackgroundMusicControl() {
   const [isPlaying, setIsPlaying] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
@@ -106,12 +134,25 @@ function App() {
   const [studioNotice, setStudioNotice] = useState('')
   const [selectedFile, setSelectedFile] = useState(null)
   const [remixLink, setRemixLink] = useState('')
-  const [remixMessage, setRemixMessage] = useState('')
+  const [remixError, setRemixError] = useState('')
+  const [isDraggingAudio, setIsDraggingAudio] = useState(false)
+  const [mixerSourceUrl, setMixerSourceUrl] = useState('')
+  const [mixerSourceObjectUrl, setMixerSourceObjectUrl] = useState('')
+  const [mixerSourceName, setMixerSourceName] = useState('')
+  const [mixerError, setMixerError] = useState('')
+  const [sourceError, setSourceError] = useState('')
+  const [sourceVolume, setSourceVolume] = useState(0.75)
+  const [selectedInstruments, setSelectedInstruments] = useState(['piano'])
+  const [instrumentVolumes, setInstrumentVolumes] = useState(
+    Object.fromEntries(MIXER_INSTRUMENTS.map(({ id }) => [id, 0.65])),
+  )
   const [shareMessage, setShareMessage] = useState('')
   const mediaRecorderRef = useRef(null)
   const recordingStreamRef = useRef(null)
   const recordingChunksRef = useRef([])
   const recordingUrlRef = useRef('')
+  const instrumentContextRef = useRef(null)
+  const sourceAudioRef = useRef(null)
 
   function openAuth(mode) {
     setSubmitted(false)
@@ -154,7 +195,21 @@ function App() {
     mediaRecorderRef.current?.stop()
     recordingStreamRef.current?.getTracks().forEach((track) => track.stop())
     if (recordingUrlRef.current) URL.revokeObjectURL(recordingUrlRef.current)
+    if (instrumentContextRef.current) {
+      void instrumentContextRef.current.close().catch((error) => {
+        console.error('Could not close the instrument audio context.', error)
+      })
+    }
   }, [])
+
+  useEffect(() => {
+    if (!mixerSourceObjectUrl) return undefined
+    return () => URL.revokeObjectURL(mixerSourceObjectUrl)
+  }, [mixerSourceObjectUrl])
+
+  useEffect(() => {
+    if (sourceAudioRef.current) sourceAudioRef.current.volume = sourceVolume
+  }, [mixerSourceUrl, sourceVolume])
 
   async function toggleRecording() {
     setRecordingError('')
@@ -211,7 +266,6 @@ function App() {
     }
     setRecordingError('')
     setStudioNotice('')
-    setRemixMessage('')
     setShareMessage('')
     setScreen('sound')
   }
@@ -235,9 +289,125 @@ function App() {
     setScreen('sound')
   }
 
+  function handleAudioFile(file) {
+    setRemixError('')
+
+    if (!file) return
+
+    const hasAudioType = file.type.startsWith('audio/')
+    const hasAudioExtension = /\.(mp3|wav|ogg|oga|opus|m4a|aac|flac|webm)$/i.test(file.name)
+    if (!hasAudioType && !hasAudioExtension) {
+      setRemixError('Choose an audio file to start your remix.')
+      return
+    }
+
+    setSelectedFile(file)
+    setRemixLink('')
+  }
+
+  function handleAudioDrop(event) {
+    event.preventDefault()
+    setIsDraggingAudio(false)
+    const file = event.dataTransfer.files[0]
+    if (file) {
+      handleAudioFile(file)
+      return
+    }
+
+    const droppedLink = (
+      event.dataTransfer.getData('text/uri-list').split('\n').find((line) => line && !line.startsWith('#'))
+      || event.dataTransfer.getData('text/plain')
+    ).trim()
+    if (!droppedLink) return
+
+    try {
+      const url = new URL(droppedLink)
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Unsupported link')
+      setSelectedFile(null)
+      setRemixLink(url.href)
+      setRemixError('')
+    } catch {
+      setRemixError('Drop an audio file or a direct http(s) sound link.')
+    }
+  }
+
   function handleRemixSubmit(event) {
     event.preventDefault()
-    setRemixMessage('Your source is ready. Remix tools are coming soon.')
+    setRemixError('')
+    setMixerError('')
+    setSourceError('')
+
+    if (selectedFile) {
+      const objectUrl = URL.createObjectURL(selectedFile)
+      setMixerSourceUrl(objectUrl)
+      setMixerSourceObjectUrl(objectUrl)
+      setMixerSourceName(selectedFile.name)
+    } else if (remixLink.trim()) {
+      setMixerSourceUrl(remixLink.trim())
+      setMixerSourceObjectUrl('')
+      setMixerSourceName(remixLink.trim())
+    } else {
+      setRemixError('Add an audio file or paste a sound link to continue.')
+      return
+    }
+
+    setScreen('mixer')
+  }
+
+  function toggleInstrument(instrumentId) {
+    setSelectedInstruments((current) => (
+      current.includes(instrumentId)
+        ? current.filter((id) => id !== instrumentId)
+        : [...current, instrumentId]
+    ))
+  }
+
+  async function playMixerNote(frequency) {
+    if (selectedInstruments.length === 0) {
+      setMixerError('Choose at least one instrument to play the piano.')
+      return
+    }
+    if (!window.AudioContext) {
+      setMixerError('Instrument playback is not supported by this browser.')
+      return
+    }
+
+    setMixerError('')
+    try {
+      const context = instrumentContextRef.current ?? new window.AudioContext()
+      instrumentContextRef.current = context
+      if (context.state === 'suspended') await context.resume()
+
+      const startTime = context.currentTime
+      selectedInstruments.forEach((instrumentId) => {
+        const instrument = MIXER_INSTRUMENTS.find(({ id }) => id === instrumentId)
+        if (!instrument) return
+
+        const volume = instrumentVolumes[instrumentId] * 0.12
+        if (volume <= 0) return
+        const oscillator = context.createOscillator()
+        const envelope = context.createGain()
+        oscillator.type = instrument.wave
+        oscillator.frequency.setValueAtTime(frequency * instrument.octave, startTime)
+        envelope.gain.setValueAtTime(0.0001, startTime)
+        envelope.gain.exponentialRampToValueAtTime(volume, startTime + 0.025)
+        envelope.gain.exponentialRampToValueAtTime(0.0001, startTime + instrument.duration)
+        oscillator.connect(envelope)
+        envelope.connect(context.destination)
+        oscillator.addEventListener('ended', () => {
+          oscillator.disconnect()
+          envelope.disconnect()
+        }, { once: true })
+        oscillator.start(startTime)
+        oscillator.stop(startTime + instrument.duration + 0.05)
+      })
+    } catch (error) {
+      setMixerError(
+        error instanceof Error
+          ? `Could not play this instrument: ${error.message}`
+          : 'Could not play this instrument.',
+      )
+    }
   }
 
   function handleShare(platform) {
@@ -492,20 +662,28 @@ function App() {
               <>
                 <ScreenHeader
                   title="Remix a sound"
-                  description="Choose an audio file or paste a link to get started."
+                  description="Drop in an audio file or paste a direct link to get started."
                 />
                 <form className="remix-form" onSubmit={handleRemixSubmit}>
-                  <label className="upload-area" htmlFor="audio-file">
+                  <label
+                    className={`upload-area${isDraggingAudio ? ' is-dragging' : ''}`}
+                    htmlFor="audio-file"
+                    onDragOver={(event) => {
+                      event.preventDefault()
+                      setIsDraggingAudio(true)
+                    }}
+                    onDragLeave={() => setIsDraggingAudio(false)}
+                    onDrop={handleAudioDrop}
+                  >
                     <span className="upload-icon" aria-hidden="true">↑</span>
                     <strong>{selectedFile ? selectedFile.name : 'Choose a file from your device'}</strong>
-                    <small>{selectedFile ? 'Audio selected' : 'Browse for an audio file to remix'}</small>
+                    <small>{selectedFile ? 'Audio selected · drop another file to replace it' : 'Browse or drag an audio file here'}</small>
                     <input
                       id="audio-file"
                       type="file"
                       accept="audio/*"
                       onChange={(event) => {
-                        setSelectedFile(event.target.files?.[0] ?? null)
-                        setRemixMessage('')
+                        handleAudioFile(event.target.files?.[0])
                       }}
                     />
                   </label>
@@ -518,16 +696,149 @@ function App() {
                     value={remixLink}
                     onChange={(event) => {
                       setRemixLink(event.target.value)
-                      setRemixMessage('')
+                      setSelectedFile(null)
+                      setRemixError('')
                     }}
-                    placeholder="https://example.com/my-sound"
+                    placeholder="https://example.com/my-sound.mp3"
                   />
                   <button className="button button-primary remix-submit" type="submit" disabled={!selectedFile && !remixLink.trim()}>
-                    Use this sound <span aria-hidden="true">→</span>
+                    Open the mixer <span aria-hidden="true">→</span>
                   </button>
-                  {remixMessage && <p className="inline-success" role="status">{remixMessage}</p>}
+                  {remixError && <p className="inline-error" role="alert">{remixError}</p>}
                 </form>
                 <button className="text-back" type="button" onClick={goToSoundScreen}>← Back to sounds</button>
+              </>
+            )}
+
+            {screen === 'mixer' && (
+              <>
+                <ScreenHeader
+                  title="Build your remix"
+                  description="Choose your instruments, set the levels, and play a note."
+                />
+                <div className="mixer-workspace">
+                  <section className="mixer-source" aria-label="Source sound track">
+                    <div className="mixer-track-heading">
+                      <span className="mixer-track-icon" aria-hidden="true">♫</span>
+                      <span className="mixer-track-copy">
+                        <strong>Source sound</strong>
+                        <small title={mixerSourceName}>{mixerSourceName}</small>
+                      </span>
+                      <span className="track-live"><span className="status-dot" /> SOURCE</span>
+                    </div>
+                    <audio
+                      ref={sourceAudioRef}
+                      className="mixer-audio"
+                      controls
+                      src={mixerSourceUrl}
+                      onError={() => setSourceError('This sound could not be played. Try a direct audio file link or upload the audio instead.')}
+                    >
+                      Your browser cannot play this audio source.
+                    </audio>
+                    {sourceError && <p className="inline-error mixer-error" role="alert">{sourceError}</p>}
+                    <label className="source-volume">
+                      <span>Source volume</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.01"
+                        value={sourceVolume}
+                        onChange={(event) => setSourceVolume(Number(event.target.value))}
+                        aria-label="Source sound volume"
+                      />
+                    </label>
+                  </section>
+
+                  <section className="instrument-section" aria-labelledby="instrument-heading">
+                    <div className="mixer-section-heading">
+                      <div>
+                        <p className="share-label">YOUR TRACKS</p>
+                        <h2 id="instrument-heading">Pick your instruments</h2>
+                      </div>
+                      <span className="instrument-count">{selectedInstruments.length} selected</span>
+                    </div>
+                    <div className="instrument-grid">
+                      {MIXER_INSTRUMENTS.map((instrument) => {
+                        const isSelected = selectedInstruments.includes(instrument.id)
+                        return (
+                          <article className={`instrument-card${isSelected ? ' is-selected' : ''}`} key={instrument.id}>
+                            <button
+                              className="instrument-select"
+                              type="button"
+                              onClick={() => toggleInstrument(instrument.id)}
+                              aria-pressed={isSelected}
+                            >
+                              <span className="instrument-icon" aria-hidden="true">{instrument.icon}</span>
+                              <span className="instrument-copy">
+                                <strong>{instrument.name}</strong>
+                                <small>{instrument.detail}</small>
+                              </span>
+                              <span className="instrument-state">{isSelected ? 'ON' : '+'}</span>
+                            </button>
+                            <label className="instrument-volume">
+                              <span>VOL</span>
+                              <input
+                                type="range"
+                                min="0"
+                                max="1"
+                                step="0.01"
+                                value={instrumentVolumes[instrument.id]}
+                                disabled={!isSelected}
+                                onChange={(event) => setInstrumentVolumes((current) => ({
+                                  ...current,
+                                  [instrument.id]: Number(event.target.value),
+                                }))}
+                                aria-label={`${instrument.name} volume`}
+                              />
+                            </label>
+                          </article>
+                        )
+                      })}
+                    </div>
+                  </section>
+
+                  <section className="piano-section" aria-labelledby="piano-heading">
+                    <div className="mixer-section-heading piano-heading">
+                      <div>
+                        <p className="share-label">PLAY A PART</p>
+                        <h2 id="piano-heading">Piano</h2>
+                      </div>
+                      <span className="piano-hint">Tap a key to hear your mix</span>
+                    </div>
+                    <div className="piano-keyboard" aria-label="One octave piano keyboard">
+                      <div className="white-keys">
+                        {WHITE_KEYS.map((key) => (
+                          <button
+                            className="piano-key piano-key-white"
+                            type="button"
+                            key={key.label}
+                            aria-label={`Play ${key.label}`}
+                            onClick={() => playMixerNote(key.frequency)}
+                          >
+                            <span>{key.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="black-keys">
+                        {BLACK_KEYS.map((key) => (
+                          <button
+                            className="piano-key piano-key-black"
+                            type="button"
+                            key={key.label}
+                            style={{ left: `calc(${key.position}% - 15px)` }}
+                            aria-label={`Play ${key.label}`}
+                            onClick={() => playMixerNote(key.frequency)}
+                          >
+                            <span>{key.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {mixerError && <p className="inline-error mixer-error" role="alert">{mixerError}</p>}
+                  </section>
+                </div>
+                <button className="text-back" type="button" onClick={() => setScreen('remix')}>← Change sound source</button>
               </>
             )}
 
