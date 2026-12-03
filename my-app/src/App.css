@@ -1364,6 +1364,27 @@
   box-shadow: inset 0 -1px 0 #17131f, 0 2px 3px rgba(0, 0, 0, 0.45);
 }
 
+.piano-recording-controls {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 17px;
+}
+
+.piano-recording-controls .record-button {
+  min-height: 42px;
+  font-size: 12px;
+}
+
+.piano-recording-player {
+  width: min(100%, 360px);
+}
+
+.text-back:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .mixer-error {
   margin-top: 13px;
 }

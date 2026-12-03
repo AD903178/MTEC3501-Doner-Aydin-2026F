@@ -158,12 +158,20 @@ function App() {
   const [instrumentVolumes, setInstrumentVolumes] = useState(
     Object.fromEntries(MIXER_INSTRUMENTS.map(({ id }) => [id, 0.65])),
   )
+  const [isPianoRecording, setIsPianoRecording] = useState(false)
+  const [pianoRecordingUrl, setPianoRecordingUrl] = useState('')
+  const [pianoRecordingError, setPianoRecordingError] = useState('')
+  const [pianoRecordingNotice, setPianoRecordingNotice] = useState('')
   const [shareMessage, setShareMessage] = useState('')
   const mediaRecorderRef = useRef(null)
   const recordingStreamRef = useRef(null)
   const recordingChunksRef = useRef([])
   const recordingUrlRef = useRef('')
   const instrumentContextRef = useRef(null)
+  const instrumentRecordingDestinationRef = useRef(null)
+  const pianoRecorderRef = useRef(null)
+  const pianoRecordingChunksRef = useRef([])
+  const pianoRecordingUrlRef = useRef('')
   const sourceAudioRef = useRef(null)
 
   function openAuth(mode) {
@@ -192,6 +200,10 @@ function App() {
       mediaRecorderRef.current.stop()
       setIsRecording(false)
     }
+    if (pianoRecorderRef.current?.state === 'recording') {
+      pianoRecorderRef.current.stop()
+      setIsPianoRecording(false)
+    }
     setScreen('welcome')
   }
 
@@ -205,8 +217,10 @@ function App() {
 
   useEffect(() => () => {
     mediaRecorderRef.current?.stop()
+    if (pianoRecorderRef.current?.state === 'recording') pianoRecorderRef.current.stop()
     recordingStreamRef.current?.getTracks().forEach((track) => track.stop())
     if (recordingUrlRef.current) URL.revokeObjectURL(recordingUrlRef.current)
+    if (pianoRecordingUrlRef.current) URL.revokeObjectURL(pianoRecordingUrlRef.current)
     if (instrumentContextRef.current) {
       void instrumentContextRef.current.close().catch((error) => {
         console.error('Could not close the instrument audio context.', error)
@@ -374,6 +388,82 @@ function App() {
     ))
   }
 
+  function clearPianoRecording() {
+    if (pianoRecordingUrlRef.current) {
+      URL.revokeObjectURL(pianoRecordingUrlRef.current)
+      pianoRecordingUrlRef.current = ''
+    }
+    setPianoRecordingUrl('')
+  }
+
+  async function togglePianoRecording() {
+    const recorder = pianoRecorderRef.current
+    if (recorder?.state === 'recording') {
+      recorder.stop()
+      setIsPianoRecording(false)
+      setScreen('piano-recorded')
+      return
+    }
+
+    setPianoRecordingError('')
+    if (selectedInstruments.length === 0) {
+      setPianoRecordingError('Choose at least one instrument before recording.')
+      return
+    }
+    if (!window.AudioContext || !window.MediaRecorder) {
+      setPianoRecordingError('Piano recording is not supported by this browser.')
+      return
+    }
+
+    try {
+      clearPianoRecording()
+      const context = instrumentContextRef.current ?? new window.AudioContext()
+      instrumentContextRef.current = context
+      const destination = instrumentRecordingDestinationRef.current
+        ?? context.createMediaStreamDestination()
+      instrumentRecordingDestinationRef.current = destination
+      if (context.state === 'suspended') await context.resume()
+
+      const pianoRecorder = new window.MediaRecorder(destination.stream)
+      pianoRecorderRef.current = pianoRecorder
+      pianoRecordingChunksRef.current = []
+      pianoRecorder.addEventListener('dataavailable', (event) => {
+        if (event.data.size > 0) pianoRecordingChunksRef.current.push(event.data)
+      })
+      pianoRecorder.addEventListener('stop', () => {
+        const recording = new Blob(pianoRecordingChunksRef.current, { type: pianoRecorder.mimeType })
+        if (recording.size > 0) {
+          const url = URL.createObjectURL(recording)
+          pianoRecordingUrlRef.current = url
+          setPianoRecordingUrl(url)
+        } else {
+          setPianoRecordingError('No piano notes were captured. Try recording again.')
+        }
+      }, { once: true })
+      pianoRecorder.start()
+      setPianoRecordingNotice('')
+      setIsPianoRecording(true)
+    } catch (error) {
+      setPianoRecordingError(
+        error instanceof Error
+          ? `Could not start piano recording: ${error.message}`
+          : 'Could not start piano recording.',
+      )
+    }
+  }
+
+  function keepPianoRecording() {
+    setPianoRecordingNotice('Your piano recording is kept on this device for this session.')
+    setScreen('mixer')
+  }
+
+  function deletePianoRecording() {
+    clearPianoRecording()
+    setPianoRecordingError('')
+    setPianoRecordingNotice('Your piano recording was deleted.')
+    setScreen('mixer')
+  }
+
   async function playMixerNote(frequency) {
     if (selectedInstruments.length === 0) {
       setMixerError('Choose at least one instrument to play the piano.')
@@ -406,6 +496,9 @@ function App() {
         envelope.gain.exponentialRampToValueAtTime(0.0001, startTime + instrument.duration)
         oscillator.connect(envelope)
         envelope.connect(context.destination)
+        if (instrumentRecordingDestinationRef.current) {
+          envelope.connect(instrumentRecordingDestinationRef.current)
+        }
         oscillator.addEventListener('ended', () => {
           oscillator.disconnect()
           envelope.disconnect()
@@ -849,10 +942,118 @@ function App() {
                         </div>
                       </div>
                     </div>
+                    <div className="piano-recording-controls">
+                      <button
+                        className={`record-button piano-record-button${isPianoRecording ? ' is-recording' : ''}`}
+                        type="button"
+                        onClick={togglePianoRecording}
+                        aria-pressed={isPianoRecording}
+                      >
+                        <span aria-hidden="true" />
+                        {isPianoRecording ? 'Stop and review' : 'Record piano'}
+                      </button>
+                      {pianoRecordingUrl && (
+                        <audio className="piano-recording-player" controls src={pianoRecordingUrl}>
+                          Your browser cannot play this recording.
+                        </audio>
+                      )}
+                    </div>
+                    {pianoRecordingError && <p className="inline-error mixer-error" role="alert">{pianoRecordingError}</p>}
+                    {pianoRecordingNotice && <p className="inline-success mixer-error" role="status">{pianoRecordingNotice}</p>}
                     {mixerError && <p className="inline-error mixer-error" role="alert">{mixerError}</p>}
                   </section>
                 </div>
-                <button className="text-back" type="button" onClick={() => setScreen('remix')}>← Change sound source</button>
+                <button className="text-back" type="button" disabled={isPianoRecording} onClick={() => setScreen('remix')}>← Change sound source</button>
+              </>
+            )}
+
+            {screen === 'piano-recorded' && (
+              <>
+                <ScreenHeader
+                  title="Nice playing!"
+                  description="Listen to your piano take. What would you like to do with it?"
+                />
+                <div className="recorded-panel">
+                  <div className="recorded-mark" aria-hidden="true"><Soundmark /></div>
+                  {pianoRecordingUrl ? (
+                    <audio className="recording-player" controls src={pianoRecordingUrl}>
+                      Your browser cannot play this recording.
+                    </audio>
+                  ) : (
+                    <p className="recording-prompt">Finishing your recording…</p>
+                  )}
+                  {pianoRecordingError && <p className="inline-error" role="alert">{pianoRecordingError}</p>}
+                </div>
+                <div className="recorded-actions">
+                  <button className="button button-primary" type="button" onClick={() => setScreen('piano-keep-confirm')} disabled={!pianoRecordingUrl}>
+                    Keep sound <span aria-hidden="true">→</span>
+                  </button>
+                  <button className="button button-secondary" type="button" onClick={() => setScreen('piano-delete-confirm')} disabled={!pianoRecordingUrl}>
+                    Delete sound
+                  </button>
+                  <button
+                    className="text-back"
+                    type="button"
+                    onClick={() => {
+                      clearPianoRecording()
+                      setPianoRecordingError('')
+                      setPianoRecordingNotice('')
+                      setScreen('mixer')
+                    }}
+                  >
+                    Record a new take
+                  </button>
+                </div>
+              </>
+            )}
+
+            {screen === 'piano-keep-confirm' && (
+              <>
+                <ScreenHeader
+                  title="Keep this sound?"
+                  description="Your piano take will stay available on this device for this session."
+                />
+                <div className="confirmation-panel">
+                  <div className="confirmation-icon keep-icon" aria-hidden="true">✓</div>
+                  {pianoRecordingUrl && (
+                    <audio className="recording-player" controls src={pianoRecordingUrl}>
+                      Your browser cannot play this recording.
+                    </audio>
+                  )}
+                  <div className="confirmation-actions">
+                    <button className="button button-primary" type="button" onClick={keepPianoRecording}>
+                      Yes, keep sound
+                    </button>
+                    <button className="button button-secondary" type="button" onClick={() => setScreen('piano-recorded')}>
+                      Go back
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {screen === 'piano-delete-confirm' && (
+              <>
+                <ScreenHeader
+                  title="Delete this sound?"
+                  description="This piano take will be removed from this session."
+                />
+                <div className="confirmation-panel">
+                  <div className="confirmation-icon delete-icon" aria-hidden="true">×</div>
+                  {pianoRecordingUrl && (
+                    <audio className="recording-player" controls src={pianoRecordingUrl}>
+                      Your browser cannot play this recording.
+                    </audio>
+                  )}
+                  <div className="confirmation-actions">
+                    <button className="button button-danger" type="button" onClick={deletePianoRecording}>
+                      Yes, delete sound
+                    </button>
+                    <button className="button button-secondary" type="button" onClick={() => setScreen('piano-recorded')}>
+                      Go back
+                    </button>
+                  </div>
+                </div>
               </>
             )}
 
