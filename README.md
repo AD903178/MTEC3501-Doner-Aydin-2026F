@@ -51,7 +51,7 @@ My initial research was researching foldable devices such as the newly released 
 I plan on using AI to create the app since I have little to no experience in creating apps/websites. The design will be complicated, yet easy to navigate and try out. I don't want the app/website to be too hard to navigate, but also at the same time, don't want to make it too bland.
 
 ### Make / Produce
-Documentation associated with constructing, programming, composing, fabricating, testing, integrating, or otherwise realizing the project. Actual implementation files may live in `/prototype` or in additional project-specific directories you create.
+I vibe-coded my app/website using GitHub Codespaces version of Copilot. I was able to fully make and produce a working website using AI with downloading and recording audio included. The downloaded files are able to be dragged and dropped to any DAW (I tested Adobe Audition and worked properly) and are able to be played on said DAW and is capable of further remixing by EQing and Reverb just to name a few options.
 
 ### Present / Publish
 Material concerned with communicating the project: presentations, demonstrations, documentation, portfolio preparation, and publication.
