@@ -11,24 +11,36 @@ const MIXER_INSTRUMENTS = [
   { id: 'marimba', name: 'Marimba', detail: 'Bright and playful', icon: '▥', wave: 'sine', octave: 2, duration: 0.45 },
 ]
 
+const WHITE_NOTE_NAMES = ['C', 'D', 'E', 'F', 'G', 'A', 'B']
+const WHITE_SEMITONES = [0, 2, 4, 5, 7, 9, 11]
+const BLACK_NOTES = [
+  { name: 'C♯', semitone: 1, whiteGap: 1 },
+  { name: 'D♯', semitone: 3, whiteGap: 2 },
+  { name: 'F♯', semitone: 6, whiteGap: 4 },
+  { name: 'G♯', semitone: 8, whiteGap: 5 },
+  { name: 'A♯', semitone: 10, whiteGap: 6 },
+]
+const PIANO_OCTAVES = [4, 5]
+const WHITE_KEY_COUNT = PIANO_OCTAVES.length * WHITE_NOTE_NAMES.length + 1
 const WHITE_KEYS = [
-  { label: 'C4', frequency: 261.63 },
-  { label: 'D4', frequency: 293.66 },
-  { label: 'E4', frequency: 329.63 },
-  { label: 'F4', frequency: 349.23 },
-  { label: 'G4', frequency: 392 },
-  { label: 'A4', frequency: 440 },
-  { label: 'B4', frequency: 493.88 },
-  { label: 'C5', frequency: 523.25 },
+  ...PIANO_OCTAVES.flatMap((octave) => WHITE_NOTE_NAMES.map((name, index) => {
+    const semitone = (octave - 4) * 12 + WHITE_SEMITONES[index]
+    return {
+      label: `${name}${octave}`,
+      frequency: 261.63 * (2 ** (semitone / 12)),
+    }
+  })),
+  { label: 'C6', frequency: 261.63 * (2 ** 2) },
 ]
-
-const BLACK_KEYS = [
-  { label: 'C♯4', frequency: 277.18, position: 12.5 },
-  { label: 'D♯4', frequency: 311.13, position: 25 },
-  { label: 'F♯4', frequency: 369.99, position: 37.5 },
-  { label: 'G♯4', frequency: 415.3, position: 50 },
-  { label: 'A♯4', frequency: 466.16, position: 62.5 },
-]
+const BLACK_KEYS = PIANO_OCTAVES.flatMap((octave, octaveIndex) => BLACK_NOTES.map((note) => {
+  const semitone = (octave - 4) * 12 + note.semitone
+  const whiteGap = octaveIndex * WHITE_NOTE_NAMES.length + note.whiteGap
+  return {
+    label: `${note.name}${octave}`,
+    frequency: 261.63 * (2 ** (semitone / 12)),
+    position: (whiteGap / WHITE_KEY_COUNT) * 100,
+  }
+}))
 
 function BackgroundMusicControl() {
   const [isPlaying, setIsPlaying] = useState(false)
@@ -806,33 +818,35 @@ function App() {
                       </div>
                       <span className="piano-hint">Tap a key to hear your mix</span>
                     </div>
-                    <div className="piano-keyboard" aria-label="One octave piano keyboard">
-                      <div className="white-keys">
-                        {WHITE_KEYS.map((key) => (
-                          <button
-                            className="piano-key piano-key-white"
-                            type="button"
-                            key={key.label}
-                            aria-label={`Play ${key.label}`}
-                            onClick={() => playMixerNote(key.frequency)}
-                          >
-                            <span>{key.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                      <div className="black-keys">
-                        {BLACK_KEYS.map((key) => (
-                          <button
-                            className="piano-key piano-key-black"
-                            type="button"
-                            key={key.label}
-                            style={{ left: `calc(${key.position}% - 15px)` }}
-                            aria-label={`Play ${key.label}`}
-                            onClick={() => playMixerNote(key.frequency)}
-                          >
-                            <span>{key.label}</span>
-                          </button>
-                        ))}
+                    <div className="piano-keyboard" aria-label="Two octave piano keyboard">
+                      <div className="piano-keyboard-surface">
+                        <div className="white-keys">
+                          {WHITE_KEYS.map((key) => (
+                            <button
+                              className="piano-key piano-key-white"
+                              type="button"
+                              key={key.label}
+                              aria-label={`Play ${key.label}`}
+                              onClick={() => playMixerNote(key.frequency)}
+                            >
+                              <span>{key.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                        <div className="black-keys">
+                          {BLACK_KEYS.map((key) => (
+                            <button
+                              className="piano-key piano-key-black"
+                              type="button"
+                              key={key.label}
+                              style={{ left: `${key.position}%` }}
+                              aria-label={`Play ${key.label}`}
+                              onClick={() => playMixerNote(key.frequency)}
+                            >
+                              <span>{key.label}</span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
                     {mixerError && <p className="inline-error mixer-error" role="alert">{mixerError}</p>}
