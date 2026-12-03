@@ -63,7 +63,7 @@ Self-assessment, critique, feedback, jury responses, reflection, testing results
 
 ## Prototype
 
-`/prototype` is intended for your functioning Proof of Concept and associated implementation material. Reorganize this directory when your project's technical requirements justify doing so.
+My functioning PoC is located in the codespaces tab in this GitHub, and will run when typing 'Run Project' in the Copilot chat on the right hand side or type 'npm run dev' in the Terminal in the bottom of the codespace.
 
 ## Assets
 
