@@ -42,6 +42,28 @@ const BLACK_KEYS = PIANO_OCTAVES.flatMap((octave, octaveIndex) => BLACK_NOTES.ma
   }
 }))
 
+function createWebaRecorder(stream) {
+  if (typeof window.MediaRecorder.isTypeSupported !== 'function') {
+    throw new Error('This browser cannot confirm WEBA audio recording support.')
+  }
+  const mimeType = ['audio/webm;codecs=opus', 'audio/webm'].find((type) => (
+    window.MediaRecorder.isTypeSupported(type)
+  ))
+  if (!mimeType) {
+    throw new Error('WEBA audio recording is not supported by this browser.')
+  }
+  return new window.MediaRecorder(stream, { mimeType })
+}
+
+function downloadWeba(url, filename) {
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+}
+
 function BackgroundMusicControl() {
   const [isPlaying, setIsPlaying] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
@@ -256,7 +278,7 @@ function App() {
       clearRecording()
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       recordingStreamRef.current = stream
-      const recorder = new window.MediaRecorder(stream)
+      const recorder = createWebaRecorder(stream)
       mediaRecorderRef.current = recorder
       recordingChunksRef.current = []
       recorder.addEventListener('dataavailable', (event) => {
@@ -304,7 +326,8 @@ function App() {
   }
 
   function keepRecording() {
-    setStudioNotice('Your sound is kept on this device for this session.')
+    downloadWeba(recordingUrlRef.current, 'soundmix-recording.weba')
+    setStudioNotice('Your sound was downloaded as a WEBA file and is kept for this session.')
     setScreen('sound')
   }
 
@@ -424,7 +447,7 @@ function App() {
       instrumentRecordingDestinationRef.current = destination
       if (context.state === 'suspended') await context.resume()
 
-      const pianoRecorder = new window.MediaRecorder(destination.stream)
+      const pianoRecorder = createWebaRecorder(destination.stream)
       pianoRecorderRef.current = pianoRecorder
       pianoRecordingChunksRef.current = []
       pianoRecorder.addEventListener('dataavailable', (event) => {
@@ -453,7 +476,8 @@ function App() {
   }
 
   function keepPianoRecording() {
-    setPianoRecordingNotice('Your piano recording is kept on this device for this session.')
+    downloadWeba(pianoRecordingUrlRef.current, 'soundmix-piano-take.weba')
+    setPianoRecordingNotice('Your piano take was downloaded as a WEBA file and is kept for this session.')
     setScreen('mixer')
   }
 
@@ -725,13 +749,13 @@ function App() {
               <>
                 <ScreenHeader
                   title="Keep this sound?"
-                  description="Your recording will stay available on this device for this session."
+                  description="Keep it in Soundmix and download a WEBA copy to your device."
                 />
                 <div className="confirmation-panel">
                   <div className="confirmation-icon keep-icon" aria-hidden="true">✓</div>
                   {recordingUrl && <audio className="recording-player" controls src={recordingUrl}>Your browser cannot play this recording.</audio>}
                   <div className="confirmation-actions">
-                    <button className="button button-primary" type="button" onClick={keepRecording}>
+                    <button className="button button-primary" type="button" onClick={keepRecording} disabled={!recordingUrl}>
                       Yes, keep sound
                     </button>
                     <button className="button button-secondary" type="button" onClick={() => setScreen('recorded')}>
@@ -1011,7 +1035,7 @@ function App() {
               <>
                 <ScreenHeader
                   title="Keep this sound?"
-                  description="Your piano take will stay available on this device for this session."
+                  description="Keep it in Soundmix and download a WEBA copy to your device."
                 />
                 <div className="confirmation-panel">
                   <div className="confirmation-icon keep-icon" aria-hidden="true">✓</div>
