@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { startBackgroundMusic } from './backgroundMusic.js'
+import { playInstrumentNote } from './instrumentSynth.js'
 import './App.css'
 
 const MIXER_INSTRUMENTS = [
-  { id: 'piano', name: 'Grand piano', detail: 'Warm keys', icon: '♬', wave: 'triangle', octave: 1, duration: 0.8 },
-  { id: 'synth', name: 'Synth lead', detail: 'Bright and airy', icon: '∿', wave: 'sawtooth', octave: 1, duration: 0.9 },
-  { id: 'bass', name: 'Bass', detail: 'Low and round', icon: '◖', wave: 'triangle', octave: 0.5, duration: 1.1 },
-  { id: 'guitar', name: 'Electric guitar', detail: 'Soft pluck', icon: '⌁', wave: 'square', octave: 1, duration: 0.55 },
-  { id: 'strings', name: 'Strings', detail: 'Smooth and full', icon: '〰', wave: 'sawtooth', octave: 1, duration: 1.2 },
-  { id: 'marimba', name: 'Marimba', detail: 'Bright and playful', icon: '▥', wave: 'sine', octave: 2, duration: 0.45 },
+  { id: 'piano', name: 'Grand piano', detail: 'Warm keys', icon: '♬' },
+  { id: 'synth', name: 'Synth lead', detail: 'Bright and airy', icon: '∿' },
+  { id: 'bass', name: 'Bass', detail: 'Low and round', icon: '◖' },
+  { id: 'guitar', name: 'Electric guitar', detail: 'Soft pluck', icon: '⌁' },
+  { id: 'strings', name: 'Strings', detail: 'Smooth and full', icon: '〰' },
+  { id: 'marimba', name: 'Marimba', detail: 'Bright and playful', icon: '▥' },
 ]
 
 const WHITE_NOTE_NAMES = ['C', 'D', 'E', 'F', 'G', 'A', 'B']
@@ -511,24 +512,14 @@ function App() {
 
         const volume = instrumentVolumes[instrumentId] * 0.12
         if (volume <= 0) return
-        const oscillator = context.createOscillator()
-        const envelope = context.createGain()
-        oscillator.type = instrument.wave
-        oscillator.frequency.setValueAtTime(frequency * instrument.octave, startTime)
-        envelope.gain.setValueAtTime(0.0001, startTime)
-        envelope.gain.exponentialRampToValueAtTime(volume, startTime + 0.025)
-        envelope.gain.exponentialRampToValueAtTime(0.0001, startTime + instrument.duration)
-        oscillator.connect(envelope)
-        envelope.connect(context.destination)
-        if (instrumentRecordingDestinationRef.current) {
-          envelope.connect(instrumentRecordingDestinationRef.current)
-        }
-        oscillator.addEventListener('ended', () => {
-          oscillator.disconnect()
-          envelope.disconnect()
-        }, { once: true })
-        oscillator.start(startTime)
-        oscillator.stop(startTime + instrument.duration + 0.05)
+        playInstrumentNote(
+          context,
+          instrumentId,
+          frequency,
+          volume,
+          startTime,
+          instrumentRecordingDestinationRef.current,
+        )
       })
     } catch (error) {
       setMixerError(
