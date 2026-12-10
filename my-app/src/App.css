@@ -1263,6 +1263,13 @@
   margin-bottom: 18px;
 }
 
+.piano-heading .piano-hint {
+  max-width: 190px;
+  white-space: normal;
+  text-align: right;
+  line-height: 1.4;
+}
+
 .piano-keyboard {
   width: 100%;
   height: clamp(135px, 25vw, 170px);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { startBackgroundMusic } from './backgroundMusic.js'
 import { playInstrumentNote } from './instrumentSynth.js'
 import './App.css'
@@ -23,6 +23,20 @@ const BLACK_NOTES = [
 ]
 const PIANO_OCTAVES = [4, 5]
 const WHITE_KEY_COUNT = PIANO_OCTAVES.length * WHITE_NOTE_NAMES.length + 1
+const PIANO_KEYBOARD_BINDINGS = [
+  ['KeyZ', 'Z'], ['KeyS', 'S'], ['KeyX', 'X'], ['KeyD', 'D'], ['KeyC', 'C'],
+  ['KeyV', 'V'], ['KeyG', 'G'], ['KeyB', 'B'], ['KeyH', 'H'], ['KeyN', 'N'],
+  ['KeyJ', 'J'], ['KeyM', 'M'], ['Comma', ','], ['Digit1', '1'], ['Period', '.'],
+  ['Digit2', '2'], ['Slash', '/'], ['KeyQ', 'Q'], ['Digit3', '3'], ['KeyW', 'W'],
+  ['Digit4', '4'], ['KeyE', 'E'], ['Digit5', '5'], ['KeyR', 'R'], ['KeyT', 'T'],
+]
+const PIANO_KEY_SEMITONES = Object.fromEntries(
+  PIANO_KEYBOARD_BINDINGS.map(([code], semitone) => [code, semitone]),
+)
+function getKeyboardBinding(frequency) {
+  const semitone = Math.round(12 * Math.log2(frequency / 261.63))
+  return PIANO_KEYBOARD_BINDINGS[semitone]?.[1]
+}
 const WHITE_KEYS = [
   ...PIANO_OCTAVES.flatMap((octave) => WHITE_NOTE_NAMES.map((name, index) => {
     const semitone = (octave - 4) * 12 + WHITE_SEMITONES[index]
@@ -196,6 +210,7 @@ function App() {
   const pianoRecordingChunksRef = useRef([])
   const pianoRecordingUrlRef = useRef('')
   const sourceAudioRef = useRef(null)
+  const pressedPianoKeysRef = useRef(new Set())
 
   function openAuth(mode) {
     setSubmitted(false)
@@ -489,7 +504,7 @@ function App() {
     setScreen('mixer')
   }
 
-  async function playMixerNote(frequency) {
+  const playMixerNote = useCallback(async (frequency) => {
     if (selectedInstruments.length === 0) {
       setMixerError('Choose at least one instrument to play the piano.')
       return
@@ -528,7 +543,48 @@ function App() {
           : 'Could not play this instrument.',
       )
     }
-  }
+  }, [instrumentVolumes, selectedInstruments])
+
+  useEffect(() => {
+    if (screen !== 'mixer') return undefined
+
+    function handlePianoKeyDown(event) {
+      const semitone = PIANO_KEY_SEMITONES[event.code]
+      const targetIsTextControl = event.target instanceof HTMLElement
+        && event.target.matches('input, textarea, select, [contenteditable="true"]')
+      if (
+        semitone === undefined
+        || event.repeat
+        || event.altKey
+        || event.ctrlKey
+        || event.metaKey
+        || targetIsTextControl
+        || pressedPianoKeysRef.current.has(event.code)
+      ) return
+
+      event.preventDefault()
+      pressedPianoKeysRef.current.add(event.code)
+      playMixerNote(261.63 * (2 ** (semitone / 12)))
+    }
+
+    function handlePianoKeyUp(event) {
+      pressedPianoKeysRef.current.delete(event.code)
+    }
+
+    function clearPressedPianoKeys() {
+      pressedPianoKeysRef.current.clear()
+    }
+
+    window.addEventListener('keydown', handlePianoKeyDown)
+    window.addEventListener('keyup', handlePianoKeyUp)
+    window.addEventListener('blur', clearPressedPianoKeys)
+    return () => {
+      window.removeEventListener('keydown', handlePianoKeyDown)
+      window.removeEventListener('keyup', handlePianoKeyUp)
+      window.removeEventListener('blur', clearPressedPianoKeys)
+      clearPressedPianoKeys()
+    }
+  }, [screen, playMixerNote])
 
   function handleShare(platform) {
     setShareMessage(`${platform} sharing is not connected yet. Your sound stays on this device.`)
@@ -924,7 +980,7 @@ function App() {
                         <p className="share-label">PLAY A PART</p>
                         <h2 id="piano-heading">Piano</h2>
                       </div>
-                      <span className="piano-hint">Tap a key to hear your mix</span>
+                      <span className="piano-hint">Tap multiple keys or play keyboard chords (hover for key tips)</span>
                     </div>
                     <div className="piano-keyboard" aria-label="Two octave piano keyboard">
                       <div className="piano-keyboard-surface">
@@ -935,7 +991,11 @@ function App() {
                               type="button"
                               key={key.label}
                               aria-label={`Play ${key.label}`}
-                              onClick={() => playMixerNote(key.frequency)}
+                              title={`Keyboard: ${getKeyboardBinding(key.frequency)}`}
+                              onPointerDown={() => playMixerNote(key.frequency)}
+                              onClick={(event) => {
+                                if (event.detail === 0) playMixerNote(key.frequency)
+                              }}
                             >
                               <span>{key.label}</span>
                             </button>
@@ -949,7 +1009,11 @@ function App() {
                               key={key.label}
                               style={{ left: `${key.position}%` }}
                               aria-label={`Play ${key.label}`}
-                              onClick={() => playMixerNote(key.frequency)}
+                              title={`Keyboard: ${getKeyboardBinding(key.frequency)}`}
+                              onPointerDown={() => playMixerNote(key.frequency)}
+                              onClick={(event) => {
+                                if (event.detail === 0) playMixerNote(key.frequency)
+                              }}
                             >
                               <span>{key.label}</span>
                             </button>
